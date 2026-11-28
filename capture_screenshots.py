@@ -1,3 +1,4 @@
+import argparse
 from pathlib import Path
 import time
 
@@ -9,6 +10,9 @@ from selenium.webdriver.common.by import By
 ROOT = Path(__file__).resolve().parent
 OUT = ROOT / "screenshots"
 OUT.mkdir(exist_ok=True)
+parser = argparse.ArgumentParser()
+parser.add_argument("--url", default="http://127.0.0.1:8503")
+args = parser.parse_args()
 
 options = Options()
 options.binary_location = r"C:\Program Files\Google\Chrome\Application\chrome.exe"
@@ -19,7 +23,7 @@ options.add_argument("--window-size=1440,1000")
 
 driver = webdriver.Chrome(options=options)
 driver.set_page_load_timeout(60)
-driver.get("http://127.0.0.1:8503")
+driver.get(args.url)
 time.sleep(8)
 
 tabs = [

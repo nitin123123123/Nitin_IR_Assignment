@@ -18,12 +18,12 @@ STOPWORDS = set("""
 a an and are as at be because been but by for from had has have he her hers him his
 i in is it its of on or our ours she so that the their theirs them then there these
 they this those to too was we were what when where which while who why with you your
-using useful why
 """.split())
 
 
 def tokenize(text):
-    return preprocess(text)
+    text = re.sub(r"\b([A-Za-z]+)-([A-Za-z]+)\b", r"\1 \2", text)
+    return re.findall(r"[A-Za-z0-9]+(?:'[A-Za-z]+)?", text.lower())
 
 
 def preprocess(text, lower=True, remove_stopwords=True, handle_hyphen=True, mode="None"):
@@ -337,6 +337,50 @@ def tolerant_search(query, vocabulary, documents, processed, lower=True, stop=Tr
     return corrected, suggestions, ranked
 
 
+def retrieval_quality_at_k(query, relevant_documents, processed, k=5):
+    ranked = rank_documents(query, processed)[:k]
+    retrieved = {name for name, _ in ranked}
+    relevant = set(relevant_documents)
+    hits = len(retrieved & relevant)
+    precision = hits / len(retrieved) if retrieved else 0.0
+    recall = hits / len(relevant) if relevant else 0.0
+    f1 = 2 * precision * recall / (precision + recall) if precision + recall else 0.0
+    return precision, recall, f1
+
+
+def benchmark_dictionary_search(tree, terms, inverted, repeats=1000):
+    rows = []
+    for term in terms:
+        bst_found, bst_steps = tree[0].search(term)
+        btree_found, btree_steps = tree[1].search(term)
+        if bst_found != btree_found:
+            raise RuntimeError(f"Dictionary search disagreement for {term!r}")
+
+        for _ in range(100):
+            tree[0].search(term)
+            tree[1].search(term)
+        start = time.perf_counter_ns()
+        for _ in range(repeats):
+            tree[0].search(term)
+        bst_time = (time.perf_counter_ns() - start) / repeats / 1000
+
+        start = time.perf_counter_ns()
+        for _ in range(repeats):
+            tree[1].search(term)
+        btree_time = (time.perf_counter_ns() - start) / repeats / 1000
+
+        start = time.perf_counter_ns()
+        for _ in range(repeats):
+            len(inverted.get(term, ()))
+        retrieval_time = (time.perf_counter_ns() - start) / repeats / 1000
+        rows.append([
+            term, bst_found, round(bst_time, 3), bst_steps,
+            btree_found, round(btree_time, 3), btree_steps,
+            len(inverted.get(term, ())), round(retrieval_time, 3),
+        ])
+    return rows
+
+
 
 def main():
     st.set_page_config(page_title="Interactive Information Retrieval System", layout="wide")
@@ -431,30 +475,47 @@ def main():
         })
         st.dataframe(compare, use_container_width=True)
 
-        test_queries = ["computer algorithms", "study results", "cosmic stars", "chemical reactions",
-                        "historical civilizations", "novel poetry"]
-        stem_results = []
-        lemma_results = []
+        test_queries = [
+            ("astronomy galaxies", "astronomy"),
+            ("biology organisms", "biology"),
+            ("chemical reactions", "chemistry"),
+            ("computer algorithms", "computer_science"),
+            ("economic markets", "economics"),
+            ("geography landscapes", "geography"),
+        ]
         stem_processed = build_indexes(documents, "Stemming", lower, stop, hyphen)[0]
         lemma_processed = build_indexes(documents, "Lemmatization", lower, stop, hyphen)[0]
-        for q in test_queries:
+        quality_rows = []
+        for q, category in test_queries:
             stem_q = preprocess(q, lower, stop, hyphen, "Stemming")
             lemma_q = preprocess(q, lower, stop, hyphen, "Lemmatization")
-            stem_results.append(len(rank_documents(stem_q, stem_processed)))
-            lemma_results.append(len(rank_documents(lemma_q, lemma_processed)))
-        quality = pd.DataFrame({
-            "Query": test_queries,
-            "Documents retrieved - stemming": stem_results,
-            "Documents retrieved - lemmatization": lemma_results,
-        })
+            relevant = {
+                name for name in documents
+                if f"_{category}." in name
+            }
+            for label, query_terms, index in (
+                ("Stemming", stem_q, stem_processed),
+                ("Lemmatization", lemma_q, lemma_processed),
+            ):
+                precision, recall, f1 = retrieval_quality_at_k(query_terms, relevant, index)
+                quality_rows.append([q, label, len(relevant), round(precision, 3),
+                                     round(recall, 3), round(f1, 3)])
+        quality = pd.DataFrame(quality_rows, columns=[
+            "Query", "Method", "Relevant documents", "Precision@5", "Recall@5", "F1@5"
+        ])
         st.dataframe(quality, use_container_width=True)
-        if sum(stem_results) > sum(lemma_results):
-            conclusion = "Stemming retrieved more documents for this dataset, but may over-conflate distinct forms."
-        elif sum(lemma_results) > sum(stem_results):
-            conclusion = "Lemmatization retrieved more documents and preserved more meaningful word forms."
+        mean_scores = quality.groupby("Method")[["Precision@5", "Recall@5", "F1@5"]].mean()
+        if mean_scores.loc["Stemming", "F1@5"] > mean_scores.loc["Lemmatization", "F1@5"]:
+            conclusion = "Stemming achieved higher mean F1@5 for these topic-labeled queries."
+        elif mean_scores.loc["Lemmatization", "F1@5"] > mean_scores.loc["Stemming", "F1@5"]:
+            conclusion = "Lemmatization achieved higher mean F1@5 for these topic-labeled queries."
         else:
-            conclusion = "Stemming and lemmatization produced equal document counts in this experiment."
+            conclusion = "Both methods achieved equal mean F1@5; prefer lemmatization to preserve readable word forms."
         st.info(conclusion)
+        st.caption(
+            "Gold relevance labels use the dataset's topic in each filename. Precision, recall, "
+            "and F1 are measured over the top five ranked documents."
+        )
 
     with tabs[2]:
         st.subheader("Phrase Query Processing")
@@ -469,9 +530,17 @@ def main():
         c1.write(biword_result if biword_result else "No matches")
         c2.write(positional_result if positional_result else "No matches")
 
-        st.write("**Biword representation:**", list(biword.keys())[:30])
+        st.write("**Biword representation (pair -> documents):**")
+        biword_preview = {
+            f"{left} {right}": sorted(phrase_biword_index[(left, right)])
+            for left, right in list(phrase_biword_index)[:30]
+        }
+        st.json(biword_preview)
         st.write("**Positional representation (first 10 documents):**")
-        pos_preview = {d: positional[d] for d in list(positional)[:10]}
+        pos_preview = {
+            d: phrase_positional_index[d]
+            for d in list(phrase_positional_index)[:10]
+        }
         st.json(pos_preview)
         st.caption(
             "Biword indexes record adjacent word pairs but can produce false positives when the pair appears "
@@ -492,33 +561,16 @@ def main():
                 bst.insert(term)
                 btree.insert(term)
 
-            rows = []
-            for term in terms:
-                start = time.perf_counter()
-                bst_found, bst_steps = bst.search(term)
-                bst_time = (time.perf_counter() - start) * 1000
-
-                start = time.perf_counter()
-                btree_found, btree_steps = btree.search(term)
-                btree_time = (time.perf_counter() - start) * 1000
-
-                start = time.perf_counter()
-                docs = sorted(inverted.get(term, set()))
-                retrieval_time = (time.perf_counter() - start) * 1000
-                rows.append([term, bst_found, round(bst_time, 6), bst_steps,
-                             btree_found, round(btree_time, 6), btree_steps,
-                             len(docs), round(retrieval_time, 6)])
+            rows = benchmark_dictionary_search((bst, btree), terms, inverted)
 
             results = pd.DataFrame(rows, columns=[
-                "Query term", "BST found", "BST query ms", "BST steps",
-                "B-Tree found", "B-Tree query ms", "B-Tree steps",
-                "Retrieved postings", "Posting retrieval ms"
+                "Query term", "BST found", "BST query us", "BST node visits",
+                "B-Tree found", "B-Tree query us", "B-Tree node visits",
+                "Retrieved postings", "Posting lookup us"
             ])
             st.dataframe(results, use_container_width=True)
-            st.write("BST average search:",
-                     f"{results['BST query ms'].mean():.6f} ms")
-            st.write("B-Tree average search:",
-                     f"{results['B-Tree query ms'].mean():.6f} ms")
+            st.write("BST mean search:", f"{results['BST query us'].mean():.3f} us")
+            st.write("B-Tree mean search:", f"{results['B-Tree query us'].mean():.3f} us")
 
     with tabs[4]:
         st.subheader("Tolerant Retrieval")

@@ -37,11 +37,23 @@ Open the local URL shown by Streamlit, normally `http://localhost:8501`.
 - Edit-distance correction and wildcard matching
 - Experimental tables and task-wise inference
 
+## Generate experimental results and report
+
+```powershell
+python compute_experiments.py
+python generate_report.py
+```
+
+`compute_experiments.py` writes reproducible quality, phrase-index, tolerant-retrieval, and
+dictionary measurements to `experiment_results.json`. The report uses that output rather than
+hard-coded timing values.
+
 ## Virtual Lab evidence
 
-1. Start the app.
-2. Capture the workflow tab with the bundled 50-document dataset.
-3. Capture preprocessing, phrase, tree, and tolerant-retrieval tabs.
-4. Save screenshots in a `screenshots` folder.
-5. Optionally record a 1-2 minute application walkthrough.
-6. Five browser screenshots are provided in `screenshots/` and embedded in `Report.docx`.
+The assignment awards a separate mark for running the project on the BITS Lab portal. Local
+screenshots are not proof of Virtual Lab execution. Open this project in the portal, install
+dependencies if needed, run `streamlit run app.py`, and capture portal screenshots of the
+running app and its experimental tabs. Run `python compute_experiments.py` followed by
+`python generate_report.py` there if you need to regenerate the tables/report. Add those
+authentic images to the report before submission. Local demonstration screenshots are also
+saved in `screenshots/`.
