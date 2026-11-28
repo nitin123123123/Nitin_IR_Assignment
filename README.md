@@ -15,7 +15,7 @@ python generate_dataset.py
 ## Install dependencies
 
 ```powershell
-python -m pip install streamlit pandas openpyxl python-docx pypdf reportlab
+python -m pip install -r requirements.txt
 ```
 
 ## Run the application
@@ -47,6 +47,24 @@ python generate_report.py
 `compute_experiments.py` writes reproducible quality, phrase-index, tolerant-retrieval, and
 dictionary measurements to `experiment_results.json`. The report uses that output rather than
 hard-coded timing values.
+
+## Create the narrated feature demo
+
+In one terminal, start the app:
+
+```powershell
+streamlit run app.py
+```
+
+In another terminal, generate the narrated MP4 and standalone WAV transcript:
+
+```powershell
+python create_demo.py --url http://127.0.0.1:8501
+```
+
+The script uses local Windows text-to-speech and captures the running local Streamlit interface.
+Outputs are saved in `demo/`. The recording is a local walkthrough, not proof of BITS Lab
+execution.
 
 ## Virtual Lab evidence
 

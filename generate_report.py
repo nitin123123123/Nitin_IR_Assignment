@@ -181,6 +181,11 @@ doc.add_paragraph(
     "requires execution through the BITS Lab portal. Replace/add authentic portal screenshots "
     "after running the app there; local evidence does not establish Virtual Lab usage."
 )
+doc.add_paragraph(
+    "A narrated local feature walkthrough is provided as "
+    "demo/IR_Assignment1_Narrated_Demo.mp4, with a standalone audio track at "
+    "demo/IR_Assignment1_Narration.wav and narration transcript at demo/Transcript.txt."
+)
 screenshots = [
     ("Local screenshot 1 - Workflow", "01_workflow.png"),
     ("Local screenshot 2 - Preprocessing", "02_preprocessing.png"),

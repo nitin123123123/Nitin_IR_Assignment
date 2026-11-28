@@ -547,11 +547,24 @@ def main():
             "in one document but the complete phrase is not in sequence. Positional indexes verify exact offsets "
             "and therefore give more accurate phrase matches."
         )
+        example_text = "alpha beta x beta gamma"
+        example_positional, example_biword = build_phrase_indexes(
+            {"separated-pairs.txt": example_text}, True, False, "None"
+        )
+        example_query = ["alpha", "beta", "gamma"]
+        example_biword_results = phrase_biword(example_query, example_biword, example_positional)
+        example_positional_results = phrase_positional(example_query, example_positional)
+        st.write("**Biword false-positive demonstration**")
+        st.code(f"Document: {example_text}\nQuery: {' '.join(example_query)}")
+        st.write({
+            "Biword candidates": example_biword_results,
+            "Positional exact matches": example_positional_results,
+        })
 
     with tabs[3]:
         st.subheader("Binary Search Tree vs B-Tree")
         st.write("Run several dictionary-search queries against all unique terms.")
-        default_terms = " ".join(vocabulary[:20])
+        default_terms = " ".join([term for term in vocabulary if term.isalpha()][:20])
         term_query = st.text_input("Terms separated by spaces", value=default_terms)
         terms = [w for w in preprocess(term_query, True, True, True, mode) if w]
         if terms:
